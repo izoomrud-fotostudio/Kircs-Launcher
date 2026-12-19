@@ -4,7 +4,8 @@ name: Build KIRCS Launcher
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches:
+      - main
 
 jobs:
   build:
@@ -15,19 +16,32 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Unzip project
+      - name: Extract project
         run: |
+          mkdir -p project
           unzip -o KIRCS_Project.zip -d project
-          find project -name build.gradle -print
+
+      - name: Find Gradle project
+        id: find_project
+        run: |
+          SETTINGS=$(find project -type f -name settings.gradle -print -quit)
+          if [ -z "$SETTINGS" ]; then
+            echo "ERROR: settings.gradle not found"
+            find project -maxdepth 5 -type f
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$SETTINGS")
+          echo "dir=$PROJECT_DIR" >> "$GITHUB_OUTPUT"
+          echo "Found project: $PROJECT_DIR"
 
       - name: Build APK
         run: |
-          cd project
+          cd "${{ steps.find_project.outputs.dir }}"
           gradle assembleDebug
 
       - name: Upload APK
@@ -35,3 +49,4 @@ jobs:
         with:
           name: KIRCS-Launcher-APK
           path: project/**/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
